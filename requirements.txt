@@ -1,0 +1,5 @@
+kivy[base]>=2.3.1
+pillow
+pywin32; sys_platform == "win32"
+# optionnel, pour lire les .cbr / .rar (nécessite aussi l'outil unrar) :
+# rarfile
