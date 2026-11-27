@@ -48,18 +48,25 @@ jobs:
       - name: Construire l'APK
         run: |
           set -o pipefail
-          buildozer android debug 2>&1 | tee build.log
+          buildozer -v android debug 2>&1 | tee build.log
 
-      - name: Fin du journal (si échec)
+      - name: Erreurs détectées (si échec)
         if: failure()
-        run: tail -n 120 build.log
+        run: |
+          sed -r 's/\x1b\[[0-9;]*m//g' build.log | grep -v '^#     ' > clean.log || true
+          echo "=== Lignes d'erreur ==="
+          grep -n -i -E "\[ERROR\]|error:|fatal error|undefined reference|Traceback|Exception|No matching|FAILED" clean.log | head -40 || true
+          echo "=== Fin du journal ==="
+          tail -n 80 clean.log
 
       - name: Publier le journal complet
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: build.log
+          path: |
+            build.log
+            clean.log
           if-no-files-found: ignore
 
       - name: Publier l'APK
