@@ -15,7 +15,9 @@ _ANDROID = 'ANDROID_ARGUMENT' in os.environ or hasattr(sys, 'getandroidapilevel'
 if not _ANDROID:
     Config.set('graphics', 'fullscreen', 'auto')   # plein écran au démarrage (F11 pour basculer)
     Config.set('graphics', 'resizable', '1')
+    Config.set('input', 'mouse', 'mouse,disable_multitouch')   # supprime le rond rouge au clic
 
+from kivy.animation import Animation
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.window import Window
@@ -788,12 +790,16 @@ class ReaderScreen(Screen):
     index = 0
     pages = []
     _widget = None
+    _gen = 0            # numéro du chargement en cours (ignore les résultats périmés)
+    _hold = 0           # +1 / -1 : flèche haut/bas maintenue (défilement continu)
+    _hold_ev = None
 
     def on_enter(self, *a):
-        Window.bind(on_key_down=self._key)
+        Window.bind(on_key_down=self._key, on_key_up=self._key_up)
 
     def on_leave(self, *a):
-        Window.unbind(on_key_down=self._key)
+        Window.unbind(on_key_down=self._key, on_key_up=self._key_up)
+        self._stop_hold()
 
     def start(self, chapters, index):
         app = App.get_running_app()
@@ -809,19 +815,28 @@ class ReaderScreen(Screen):
         self.status = App.get_running_app().tr('loading')
         self.pages = []
         self._clear()
-        threading.Thread(target=self._load_thread, args=(ch, last_page), daemon=True).start()
+        self._stop_hold()
+        self._gen += 1
+        threading.Thread(target=self._load_thread, args=(ch, last_page, self._gen),
+                         daemon=True).start()
 
-    def _load_thread(self, ch, last_page):
+    def _load_thread(self, ch, last_page, gen):
         app = App.get_running_app()
         try:
             pages = core.chapter_pages(ch['path'], app.cache_dir)
         except Exception as e:
             msg = app.tr('error', e=str(e))
-            Clock.schedule_once(lambda dt: setattr(self, 'status', msg))
+            Clock.schedule_once(lambda dt: self._set_status(msg, gen))
             return
-        Clock.schedule_once(lambda dt: self._loaded(pages, last_page))
+        Clock.schedule_once(lambda dt: self._loaded(pages, last_page, gen))
 
-    def _loaded(self, pages, last_page):
+    def _set_status(self, msg, gen):
+        if gen == self._gen:
+            self.status = msg
+
+    def _loaded(self, pages, last_page, gen):
+        if gen != self._gen:        # on a quitté / changé de chapitre entre-temps
+            return
         app = App.get_running_app()
         if not pages:
             self.status = app.tr('no_images')
@@ -851,7 +866,8 @@ class ReaderScreen(Screen):
             self._widget = Image(source=self.pages[self.page], fit_mode='contain',
                                  size_hint=(1, 1), pos_hint={'x': 0, 'y': 0})
         else:
-            sv = ScrollView(do_scroll_x=False, bar_width=dp(6), size_hint=(1, 1))
+            sv = ScrollView(do_scroll_x=False, bar_width=dp(6), size_hint=(1, 1),
+                            scroll_wheel_distance=dp(70), smooth_scroll_end=10)
             col = BL(orientation='vertical', size_hint_y=None)
             col.bind(minimum_height=col.setter('height'))
             for p in self.pages:
@@ -880,14 +896,10 @@ class ReaderScreen(Screen):
     # -------- navigation
     def step(self, d):
         """d = +1 page suivante, -1 page précédente (indépendant du sens de lecture)."""
-        if not self.pages:
+        if not self.pages or self._widget is None:
             return
         if self.mode == 'scroll':
-            sv = self._widget
-            sv.scroll_y = min(1, max(0, sv.scroll_y - d * 0.25))
-            if d > 0 and sv.scroll_y <= 0:
-                self._save_end()
-                self.change_chapter(1)
+            self._scroll_page(d)
             return
         new = self.page + d
         if new >= len(self.pages):
@@ -898,6 +910,63 @@ class ReaderScreen(Screen):
         else:
             self.page = new
             self.render()
+
+    # -------- défilement doux (mode vertical)
+    def _sv(self):
+        w = self._widget
+        return w if (self.mode == 'scroll' and w is not None and hasattr(w, 'scroll_y')
+                     and w.children) else None
+
+    def _scroll_page(self, d):
+        """Saut d'un écran, animé (flèches gauche/droite, espace, Page suiv./préc., boutons)."""
+        sv = self._sv()
+        if sv is None:
+            return
+        room = sv.children[0].height - sv.height
+        if room <= 1:                              # chapitre plus court que l'écran
+            if d > 0:
+                self._save_end()
+                self.change_chapter(1)
+            return
+        if d > 0 and sv.scroll_y <= 0.001:         # déjà tout en bas -> chapitre suivant
+            self._save_end()
+            self.change_chapter(1)
+            return
+        target = min(1.0, max(0.0, sv.scroll_y - d * 0.9 * sv.height / room))
+        Animation.cancel_all(sv, 'scroll_y')
+        Animation(scroll_y=target, duration=0.28, t='out_quad').start(sv)
+
+    def _start_hold(self, d):
+        """Flèche haut/bas maintenue : défilement continu et régulier."""
+        if self._hold == d:
+            return                                 # répétition automatique du clavier
+        sv = self._sv()
+        if sv is None or not self.pages:
+            return
+        if d > 0 and sv.scroll_y <= 0.001:
+            self._save_end()
+            self.change_chapter(1)
+            return
+        self._hold = d
+        Animation.cancel_all(sv, 'scroll_y')
+        if self._hold_ev is None:
+            self._hold_ev = Clock.schedule_interval(self._hold_tick, 0)
+
+    def _hold_tick(self, dt):
+        sv = self._sv()
+        if sv is None or not self._hold:
+            self._stop_hold()
+            return False
+        room = sv.children[0].height - sv.height
+        if room > 1:
+            speed = dp(650)                        # pixels par seconde
+            sv.scroll_y = min(1.0, max(0.0, sv.scroll_y - self._hold * speed * min(dt, 0.05) / room))
+
+    def _stop_hold(self):
+        self._hold = 0
+        if self._hold_ev is not None:
+            self._hold_ev.cancel()
+            self._hold_ev = None
 
     def _save_end(self):
         if self.pages:
@@ -913,15 +982,15 @@ class ReaderScreen(Screen):
             self.close()
 
     def on_content_touch(self, widget, touch):
-        if not widget.collide_point(*touch.pos) or touch.is_mouse_scrolling:
+        if touch.is_mouse_scrolling or not widget.collide_point(*touch.pos):
             return
-        if abs(touch.dx) > dp(8) or abs(touch.dy) > dp(8) or touch.time_end - touch.time_start > 0.5:
+        # un glissement n'est pas un appui
+        if abs(touch.x - touch.ox) > dp(15) or abs(touch.y - touch.oy) > dp(15):
+            return
+        # appui sur une barre : on ne tourne pas la page
+        if self.show_ui and (touch.y > self.height - dp(52) or touch.y < dp(52)):
             return
         x = touch.x / self.width
-        if self.mode == 'scroll':
-            if 0.3 < x < 0.7:
-                self.show_ui = not self.show_ui
-            return
         if x < 0.3:
             self.step(1 if self.rtl else -1)
         elif x > 0.7:
@@ -944,28 +1013,34 @@ class ReaderScreen(Screen):
         app.store.save()
 
     def close(self):
+        self._stop_hold()
         self._save()
         self._clear()
+        self._gen += 1              # ignore tout chargement encore en cours
+        self.pages = []             # plus d'action clavier possible sur un écran vide
         app = App.get_running_app()
         app.sm.get_screen('series').rebuild()
         app.go('series', 'right')
 
     def _key(self, win, key, scancode, codepoint, modifier):
-        if key == 276:      # gauche
+        if key == 276:          # gauche
             self.step(1 if self.rtl else -1)
-        elif key == 275:    # droite
+        elif key == 275:        # droite
             self.step(-1 if self.rtl else 1)
         elif key in (32, 281):  # espace / page suivante
             self.step(1)
-        elif key == 280:    # page précédente
+        elif key == 280:        # page précédente
             self.step(-1)
-        elif key == 273 and self.mode == 'scroll':
-            self.step(-1)
-        elif key == 274 and self.mode == 'scroll':
-            self.step(1)
+        elif key in (273, 274) and self.mode == 'scroll':   # haut / bas : défilement continu
+            self._start_hold(1 if key == 274 else -1)
         else:
             return False
         return True
+
+    def _key_up(self, win, key, *a):
+        if (key == 274 and self._hold == 1) or (key == 273 and self._hold == -1):
+            self._stop_hold()
+        return False
 
 
 # ------------------------------------------------------------------ application
