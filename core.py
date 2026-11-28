@@ -139,7 +139,7 @@ class Store:
     def __init__(self, folder):
         os.makedirs(folder, exist_ok=True)
         self.file = os.path.join(folder, 'library.json')
-        self.data = {'roots': [], 'progress': {}, 'rtl': True, 'mode': 'page',
+        self.data = {'roots': [], 'progress': {}, 'rtl': False, 'mode': 'page',
                      'lang': 'fr', 'splash': 'yuuki', 'theme': 'default'}
         if os.path.exists(self.file):
             try:
@@ -147,6 +147,11 @@ class Store:
                     self.data.update(json.load(f))
             except Exception:
                 pass
+        # v2 : le sens de lecture par défaut est désormais « occidental » (une seule fois)
+        if not self.data.get('rtl_v2'):
+            self.data['rtl'] = False
+            self.data['rtl_v2'] = True
+            self.save()
 
     def save(self):
         with open(self.file, 'w', encoding='utf-8') as f:

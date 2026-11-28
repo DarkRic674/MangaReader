@@ -27,6 +27,11 @@ S = {
         'none': 'Aucun', 'preview': 'Aperçu', 'none_preview': "L'appli s'ouvre directement sur la bibliothèque.",
         'theme_title': 'Changer la couleur de fond', 'theme_default': 'Défaut',
         'theme_turquoise': 'Turquoise', 'theme_dark': 'Sombre', 'theme_light': 'Lumineux',
+        'folders_title': 'Dossiers de la bibliothèque', 'folders_note': 'Retire un dossier de la liste (tes fichiers ne sont pas supprimés).',
+        'no_folders': 'Aucun dossier ajouté.', 'remove': 'Supprimer',
+        'perm_btn': 'Autoriser l\'accès aux fichiers',
+        'perm_all_files': "Pour lire tes mangas (.cbz, dossiers d'images), l'appli a besoin d'accéder aux fichiers de ton téléphone. Appuie sur « Autoriser » puis active l'option dans l'écran qui s'ouvre.",
+        'perm_allow': 'Autoriser', 'perm_later': 'Plus tard',
     },
     'en': {
         'library': 'Library', 'add_folder': '+ Folder', 'refresh': 'Refresh',
@@ -51,6 +56,11 @@ S = {
         'none': 'None', 'preview': 'Preview', 'none_preview': 'The app opens directly on the library.',
         'theme_title': 'Change the background color', 'theme_default': 'Default',
         'theme_turquoise': 'Turquoise', 'theme_dark': 'Dark', 'theme_light': 'Bright',
+        'folders_title': 'Library folders', 'folders_note': 'Removes a folder from the list (your files are not deleted).',
+        'no_folders': 'No folder added.', 'remove': 'Remove',
+        'perm_btn': 'Allow file access',
+        'perm_all_files': 'To read your manga (.cbz, image folders), the app needs access to the files on your phone. Tap "Allow" then enable the option on the screen that opens.',
+        'perm_allow': 'Allow', 'perm_later': 'Later',
     },
     'ja': {
         'library': 'ライブラリ', 'add_folder': '+ フォルダ', 'refresh': '更新',
@@ -75,6 +85,11 @@ S = {
         'none': 'なし', 'preview': 'プレビュー', 'none_preview': 'アプリはライブラリを直接開きます。',
         'theme_title': '背景色を変更', 'theme_default': 'デフォルト',
         'theme_turquoise': 'ターコイズ', 'theme_dark': 'ダーク', 'theme_light': 'ライト',
+        'folders_title': 'ライブラリのフォルダ', 'folders_note': 'リストからフォルダを外します（ファイルは削除されません）。',
+        'no_folders': 'フォルダが追加されていません。', 'remove': '削除',
+        'perm_btn': 'ファイルへのアクセスを許可',
+        'perm_all_files': 'マンガ（.cbz や画像フォルダ）を読むには、端末内のファイルへのアクセスが必要です。「許可」を押し、開いた画面でオンにしてください。',
+        'perm_allow': '許可', 'perm_later': 'あとで',
     },
     'es': {
         'library': 'Biblioteca', 'add_folder': '+ Carpeta', 'refresh': 'Actualizar',
@@ -99,6 +114,11 @@ S = {
         'none': 'Ninguno', 'preview': 'Vista previa', 'none_preview': 'La app se abre directamente en la biblioteca.',
         'theme_title': 'Cambiar el color de fondo', 'theme_default': 'Predeterminado',
         'theme_turquoise': 'Turquesa', 'theme_dark': 'Oscuro', 'theme_light': 'Luminoso',
+        'folders_title': 'Carpetas de la biblioteca', 'folders_note': 'Quita una carpeta de la lista (tus archivos no se borran).',
+        'no_folders': 'No se ha añadido ninguna carpeta.', 'remove': 'Quitar',
+        'perm_btn': 'Permitir el acceso a los archivos',
+        'perm_all_files': 'Para leer tus mangas (.cbz, carpetas de imágenes), la app necesita acceder a los archivos del teléfono. Pulsa «Permitir» y activa la opción en la pantalla que se abre.',
+        'perm_allow': 'Permitir', 'perm_later': 'Más tarde',
     },
 }
 

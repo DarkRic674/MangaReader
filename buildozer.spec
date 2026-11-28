@@ -10,8 +10,9 @@ requirements = python3,kivy==2.3.0
 orientation = portrait,landscape
 fullscreen = 0
 icon.filename = %(source.dir)s/assets/icon.png
-presplash.filename = %(source.dir)s/assets/splash.png
-android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
+presplash.filename = %(source.dir)s/assets/presplash.png
+android.presplash_color = #FFFFFF
+android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES,READ_MEDIA_VIDEO,MANAGE_EXTERNAL_STORAGE
 android.api = 33
 android.minapi = 24
 android.archs = arm64-v8a

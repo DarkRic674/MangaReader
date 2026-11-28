@@ -391,12 +391,68 @@ KV = r'''
                     spacing: dp(8)
                     row_default_height: dp(44)
                     row_force_default: True
+                Label:
+                    text: app.tr('folders_title', app.lang)
+                    color: app.c_text
+                    bold: True
+                    font_size: '15sp'
+                    size_hint_y: None
+                    height: dp(36)
+                    halign: 'left'
+                    valign: 'bottom'
+                    text_size: self.size
+                Label:
+                    text: app.tr('folders_note', app.lang)
+                    font_size: '12sp'
+                    color: app.c_muted
+                    size_hint_y: None
+                    height: dp(34)
+                    halign: 'left'
+                    valign: 'middle'
+                    text_size: self.size
+                BoxLayout:
+                    id: folders
+                    orientation: 'vertical'
+                    size_hint_y: None
+                    height: self.minimum_height
+                    spacing: dp(6)
+                BoxLayout:
+                    id: android_box
+                    orientation: 'vertical'
+                    size_hint_y: None
+                    height: self.minimum_height
                 Btn:
                     text: app.tr('credits', app.lang)
                     size_hint_x: 1
                     size_hint_y: None
                     height: dp(46)
                     on_release: app.go('credits')
+
+<FolderRow>:
+    size_hint_y: None
+    height: dp(52)
+    padding: dp(8), dp(4)
+    spacing: dp(8)
+    canvas.before:
+        Color:
+            rgba: app.c_card
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(8)]
+    Label:
+        text: root.path
+        color: app.c_text
+        font_size: '12sp'
+        halign: 'left'
+        valign: 'middle'
+        text_size: self.size
+        shorten: True
+        shorten_from: 'left'
+    Btn:
+        text: app.tr('remove', app.lang)
+        width: dp(104)
+        on_release: app.remove_root(root.path)
 
 <CreditRow>:
     size_hint_y: None
@@ -716,6 +772,10 @@ class SplashOption(BoxLayout):
         return super().on_touch_up(touch)
 
 
+class FolderRow(BoxLayout):
+    path = StringProperty('')
+
+
 class SettingsScreen(Screen):
     def on_pre_enter(self, *a):
         self.build()
@@ -753,6 +813,23 @@ class SettingsScreen(Screen):
                            **self._style(app, key == cur_theme))
             b.bind(on_release=lambda w, k=key: app.set_theme(k))
             themes.add_widget(b)
+        # dossiers de la bibliothèque
+        fbox = self.ids.folders
+        fbox.clear_widgets()
+        roots = app.store.data['roots']
+        if not roots:
+            fbox.add_widget(Label(text=app.tr('no_folders'), color=app.c_muted,
+                                  size_hint_y=None, height=dp(30)))
+        for r in roots:
+            fbox.add_widget(FolderRow(path=r))
+        # Android : bouton pour (re)demander l'accès aux fichiers
+        abox = self.ids.android_box
+        abox.clear_widgets()
+        if ANDROID:
+            b = Button(text=app.tr('perm_btn'), size_hint_y=None, height=dp(46),
+                       background_normal='', **self._style(app, False))
+            b.bind(on_release=lambda *_: app.ask_all_files(force=True))
+            abox.add_widget(b)
 
 
 class CreditRow(BoxLayout):
@@ -783,7 +860,7 @@ class ReaderScreen(Screen):
     page_text = StringProperty('')
     show_ui = BooleanProperty(True)
     mode = StringProperty('page')      # 'page' ou 'scroll'
-    rtl = BooleanProperty(True)        # sens de lecture manga (droite -> gauche)
+    rtl = BooleanProperty(False)       # False = occidental (gauche -> droite), True = manga
     page = NumericProperty(0)
 
     chapters = []
@@ -804,7 +881,7 @@ class ReaderScreen(Screen):
     def start(self, chapters, index):
         app = App.get_running_app()
         self.mode = app.store.data.get('mode', 'page')
-        self.rtl = app.store.data.get('rtl', True)
+        self.rtl = app.store.data.get('rtl', False)
         self.chapters, self.index = chapters, index
         self.load_chapter()
 
@@ -1084,6 +1161,14 @@ class MangaReaderApp(App):
         self.c_text, self.c_muted = list(t['text']), list(t['muted'])
         Window.clearcolor = tuple(t['bg'])
 
+    def remove_root(self, path):
+        roots = self.store.data['roots']
+        if path in roots:
+            roots.remove(path)
+            self.store.save()
+        self.sm.get_screen('library').refresh()
+        self.sm.get_screen('settings').build()
+
     def set_theme(self, name):
         self.store.data['theme'] = name
         self.store.save()
@@ -1124,8 +1209,6 @@ class MangaReaderApp(App):
     def build(self):
         self.icon = res('assets/icon.png')
         Window.clearcolor = (0.09, 0.10, 0.17, 1)
-        if ANDROID:
-            self._android_permissions()
         self.store = core.Store(self.user_data_dir)
         self.lang = self.store.data.get('lang', 'fr')
         self.splash_path = self.resolve_splash()
@@ -1181,11 +1264,74 @@ class MangaReaderApp(App):
         return False
 
     # Android
+    def on_start(self):
+        if ANDROID:
+            Clock.schedule_once(lambda dt: self._android_permissions(), 0.6)
+
     def _android_permissions(self):
+        """Fenêtre système d'autorisation (photos et vidéos / stockage), puis accès aux fichiers."""
         try:
-            from android.permissions import Permission, request_permissions
-            request_permissions([Permission.READ_EXTERNAL_STORAGE,
-                                 Permission.WRITE_EXTERNAL_STORAGE])
+            from android.permissions import request_permissions
+        except Exception:
+            return
+        perms = ['android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_MEDIA_VIDEO',
+                 'android.permission.READ_EXTERNAL_STORAGE']
+
+        def done(permissions, grants):
+            Clock.schedule_once(lambda dt: self.ask_all_files(), 0.5)
+
+        try:
+            request_permissions(perms, done)
+        except Exception:
+            pass
+
+    def _all_files_granted(self):
+        try:
+            from jnius import autoclass
+            if autoclass('android.os.Build$VERSION').SDK_INT < 30:
+                return True
+            return bool(autoclass('android.os.Environment').isExternalStorageManager())
+        except Exception:
+            return True
+
+    def ask_all_files(self, force=False):
+        """Android 11+ : les fichiers .cbz exigent « Accès à tous les fichiers »."""
+        if not ANDROID or self._all_files_granted():
+            return
+        if not force and self.store.data.get('all_files_asked'):
+            return
+        self.store.data['all_files_asked'] = True
+        self.store.save()
+        box = BoxLayout(orientation='vertical', padding=dp(12), spacing=dp(12))
+        lbl = Label(text=self.tr('perm_all_files'), halign='center', valign='middle')
+        lbl.bind(size=lambda w, sz: setattr(w, 'text_size', (sz[0], None)))
+        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+        later = Button(text=self.tr('perm_later'))
+        allow = Button(text=self.tr('perm_allow'), background_color=self.c_accent)
+        row.add_widget(later)
+        row.add_widget(allow)
+        box.add_widget(lbl)
+        box.add_widget(row)
+        pop = Popup(title=self.tr('perm_btn'), title_font=self.font, content=box,
+                    size_hint=(0.9, 0.55), auto_dismiss=False)
+
+        def go(*a):
+            pop.dismiss()
+            self._open_all_files_settings()
+        allow.bind(on_release=go)
+        later.bind(on_release=pop.dismiss)
+        pop.open()
+
+    def _open_all_files_settings(self):
+        try:
+            from jnius import autoclass
+            act = autoclass('org.kivy.android.PythonActivity').mActivity
+            Intent = autoclass('android.content.Intent')
+            Settings = autoclass('android.provider.Settings')
+            Uri = autoclass('android.net.Uri')
+            intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+            intent.setData(Uri.parse('package:' + act.getPackageName()))
+            act.startActivity(intent)
         except Exception:
             pass
 
