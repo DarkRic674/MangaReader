@@ -45,6 +45,19 @@ jobs:
       - name: Installer Buildozer
         run: pip install --upgrade pip buildozer "cython==0.29.37"
 
+      - name: Préparer le SDK Android (build-tools stable)
+        run: |
+          # Buildozer choisit le build-tools le plus récent, même un "rc" introuvable (ex. 38.0.0rc1),
+          # puis échoue sur "Aidl not found". On installe donc une version stable à l'avance.
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          if [ ! -x "$SDK/tools/bin/sdkmanager" ]; then
+            # 1er passage : télécharge le SDK et le NDK, puis s'arrête sur le build-tools "rc" (attendu)
+            buildozer -v android debug > prepare.log 2>&1 || true
+          fi
+          yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" "build-tools;34.0.0" "platforms;android-33" "platform-tools"
+          ls "$SDK/build-tools"
+
       - name: Construire l'APK
         run: |
           set -o pipefail
@@ -67,6 +80,7 @@ jobs:
           path: |
             build.log
             clean.log
+            prepare.log
           if-no-files-found: ignore
 
       - name: Publier l'APK
