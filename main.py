@@ -130,25 +130,28 @@ KV = r'''
     BoxLayout:
         orientation: 'vertical'
         Bar:
+            spacing: dp(4)
             Label:
                 text: app.tr('library', app.lang)
                 color: app.c_text
                 bold: True
-                font_size: '19sp'
+                font_size: '16sp'
                 halign: 'left'
                 text_size: self.size
                 valign: 'middle'
                 shorten: True
             Btn:
                 text: app.tr('add_folder', app.lang)
-                width: dp(96)
+                font_size: '12sp'
+                width: dp(72)
                 on_release: root.add_folder()
             Btn:
                 text: app.tr('refresh', app.lang)
-                width: dp(96)
+                font_size: '12sp'
+                width: dp(80)
                 on_release: root.refresh()
             Btn:
-                width: dp(44)
+                width: dp(40)
                 on_release: app.go('settings')
                 Image:
                     source: app.gear_path
@@ -245,7 +248,9 @@ KV = r'''
                 shorten: True
         BoxLayout:
             size_hint_y: None
-            height: dp(60)
+            height: dp(60) if root.chapters else 0
+            opacity: 1 if root.chapters else 0
+            disabled: not root.chapters
             padding: dp(10), dp(8)
             spacing: dp(8)
             AccentBtn:
@@ -255,6 +260,12 @@ KV = r'''
                 text: app.tr('mark_all', app.lang)
                 width: dp(150)
                 on_release: root.mark_all()
+        Label:
+            text: '' if root.chapters else app.tr('empty_folder', app.lang)
+            color: app.c_muted
+            size_hint_y: None
+            height: 0 if root.chapters else dp(48)
+            opacity: 0 if root.chapters else 1
         ScrollView:
             do_scroll_x: False
             bar_width: dp(6)
@@ -511,13 +522,16 @@ KV = r'''
                 halign: 'left'
                 valign: 'middle'
                 text_size: self.size
-        BoxLayout:
-            id: rows
-            orientation: 'vertical'
-            padding: dp(10)
-            spacing: dp(8)
-            size_hint_y: None
-            height: self.minimum_height
+        ScrollView:
+            do_scroll_x: False
+            bar_width: dp(6)
+            BoxLayout:
+                id: rows
+                orientation: 'vertical'
+                padding: dp(10)
+                spacing: dp(8)
+                size_hint_y: None
+                height: self.minimum_height
 
 <ReaderScreen>:
     name: 'reader'
@@ -582,6 +596,11 @@ KV = r'''
             Label:
                 text: root.page_text
                 color: app.c_text
+                font_size: '13sp'
+                halign: 'center'
+                valign: 'middle'
+                text_size: self.size
+                shorten: True
             Btn:
                 text: '>'
                 width: dp(50)
@@ -709,7 +728,11 @@ class SeriesScreen(Screen):
 
     def load(self, title, path):
         self.title, self.path = title, path
-        self.chapters = core.list_chapters(path)
+        self.resume_text = ''
+        try:
+            self.chapters = core.list_chapters(path)
+        except OSError:
+            self.chapters = []
         self.rebuild()
 
     def rebuild(self):
@@ -730,6 +753,8 @@ class SeriesScreen(Screen):
             b.bind(on_release=lambda w, i=i: app.open_reader(self.chapters, i))
             box.add_widget(b)
         last = app.store.last_chapter(self.chapters)
+        if not last:
+            self.resume_text = ''
         if last:
             started = any(app.store.get_progress(c['path']) for c in self.chapters)
             self.resume_text = app.tr('resume_prefix' if started else 'read_prefix') + last['name']
@@ -843,6 +868,7 @@ class CreditsScreen(Screen):
         ('darkric', 'DarkRic', "Pour l'idée de base et le développement."),
         ('kirishowa', 'Kirishowa', 'Pour le peaufinage et le portage Android.'),
         ('jericho', 'Jericho', "Pour l'interface qui est basée sur ces travaux."),
+        ('pinguinv11', 'Pinguinv11', 'Pour les tests et la chasse au bugs.'),
     ]
 
     def on_pre_enter(self, *a):
@@ -1266,7 +1292,24 @@ class MangaReaderApp(App):
     # Android
     def on_start(self):
         if ANDROID:
+            self._android_orientation()
+            Window.bind(size=lambda *a: self._android_orientation())
+            Clock.schedule_once(lambda dt: self._android_orientation(), 1.0)
             Clock.schedule_once(lambda dt: self._android_permissions(), 0.6)
+
+    def _android_orientation(self):
+        """SCREEN_ORIENTATION_USER : suit le réglage « rotation automatique » du téléphone."""
+        try:
+            from android.runnable import run_on_ui_thread
+            from jnius import autoclass
+            act = autoclass('org.kivy.android.PythonActivity').mActivity
+
+            @run_on_ui_thread
+            def apply():
+                act.setRequestedOrientation(2)
+            apply()
+        except Exception:
+            pass
 
     def _android_permissions(self):
         """Fenêtre système d'autorisation (photos et vidéos / stockage), puis accès aux fichiers."""
